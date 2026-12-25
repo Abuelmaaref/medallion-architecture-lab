@@ -1,5 +1,23 @@
 # Yahoo Finance stock bars with Spark and Delta Lake
 
+## What is medallion architecture?
+
+Medallion architecture organizes data into three layers. Each layer has a different job: keep a copy of what arrived, make the data reliable, then shape it for a specific use. In this lab, each layer writes to managed Delta tables in Databricks.
+
+![Yahoo Finance data flows into Bronze snapshots, then Silver daily bars, then Gold monthly summaries.](docs/images/medallion-flow.svg)
+
+| Layer | What it does in this lab |
+| --- | --- |
+| **Bronze: capture** | Fetch daily bars from Yahoo Finance and store one snapshot per ticker in the batch. Keep the batch ID so you can replay the same input later without fetching it again. |
+| **Silver: clean and validate** | Parse the snapshots into daily rows, remove exact duplicates, and check dates, prices, and volume. Valid bars go into Silver; rejected rows go into a separate quarantine table with a reason. |
+| **Gold: summarize** | Roll up the accepted daily bars by ticker and month. Use the resulting table to compare observed trading sessions, price ranges, trading volume, and the change from the first available close to the last. |
+
+For example, a daily bar that passes validation contributes to the monthly summary. The lab’s optional test bar has negative volume, so Silver records it in quarantine and Gold never sees it.
+
+![A valid AAPL bar goes to Silver and contributes to Gold; the negative-volume test bar goes to quarantine.](docs/images/silver-quality-check.svg)
+
+[Databricks guide to medallion architecture](https://docs.databricks.com/aws/en/lakehouse/medallion)
+
 ## Run on Databricks Free Edition
 
 Bronze downloads daily bars from Yahoo Finance on Databricks serverless compute. It needs `yfinance` and outbound access to Yahoo. [Free Edition limits outbound access](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations), and Yahoo can throttle requests.
