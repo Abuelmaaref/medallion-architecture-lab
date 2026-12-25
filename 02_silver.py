@@ -5,29 +5,35 @@
 # MAGIC Rerun Silver with the same ID to replay the snapshot without reading the upload or calling Yahoo.
 
 # COMMAND ----------
-import re
-
-from pyspark.sql import functions as F, Window
-
+active_catalog, active_schema = spark.sql("SELECT current_catalog(), current_schema()").first()
 for name, default in {
-    "catalog": spark.sql("SELECT current_catalog()").first()[0],
-    "schema": "default",
+    "catalog": active_catalog,
+    "schema": active_schema,
     "prefix": "stock_lab",
-    "batch_id": "synthetic-v1",
+    "batch_id": "",
 }.items():
     dbutils.widgets.text(name, default)
 dbutils.widgets.dropdown("inject_bad_bar", "yes", ["yes", "no"])
 dbutils.widgets.dropdown("run_storage_lab", "no", ["yes", "no"])
 
+# COMMAND ----------
+import re
+
+from pyspark.sql import functions as F, Window
+
 catalog, schema, prefix = (dbutils.widgets.get(k).strip() for k in ("catalog", "schema", "prefix"))
 if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", x) for x in (catalog, schema, prefix)):
     raise ValueError("Use letters, digits, underscores, or hyphens for catalog, schema, and prefix.")
+if catalog.lower() in {"hive_metastore", "spark_catalog"}:
+    raise ValueError("Set the catalog widget to the Unity Catalog catalog used in Bronze.")
 
 def table(suffix):
     return f"`{catalog}`.`{schema}`.`{prefix}_{suffix}`"
 
 bronze, silver, quarantine = (table(s) for s in ("bronze", "silver", "quarantine"))
 batch_id = dbutils.widgets.get("batch_id").strip()
+if not batch_id:
+    raise ValueError("Set the batch_id widget to the ID printed by Bronze.")
 inject_bad_bar = dbutils.widgets.get("inject_bad_bar") == "yes"
 if not spark.catalog.tableExists(bronze):
     raise ValueError(f"Run Bronze first with these settings: {bronze}")

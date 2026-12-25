@@ -20,6 +20,7 @@ def number_or_null(value):
 
 
 def fetch_pages(client, symbols, start, end):
+    client.config.debug.hide_exceptions = False
     pages = []
     for symbol in symbols:
         # Ticker.history keeps each symbol's own session dates and error boundary.
@@ -80,7 +81,6 @@ def main():
         parser.error("Provide at least one ticker.")
     import yfinance as yf
 
-    yf.config.debug.hide_exceptions = False
     try:
         pages = fetch_pages(yf, symbols, start, args.end)
         write_pages(args.out, pages)

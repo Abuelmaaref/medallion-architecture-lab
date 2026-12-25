@@ -1,10 +1,29 @@
-# Yahoo Finance stock data with Spark and Delta Lake
+# Yahoo Finance stock bars with Spark and Delta Lake
 
-Run this lab on Databricks Free Edition with three notebooks: Bronze ingests snapshots, Silver validates daily bars, and Gold builds a monthly summary. [Free Edition restricts outbound internet access](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations), so download Yahoo data locally or start with the built-in synthetic sample.
+## Run live on Databricks Free Edition
 
-## 1. Fetch daily bars locally (optional)
+Bronze downloads daily bars from Yahoo Finance on serverless notebook compute. The live run needs no API key, data upload, volume, or custom networking. It does need `yfinance` and outbound access to Yahoo. [Free Edition limits outbound access](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations), and Yahoo can throttle requests.
 
-With Python 3.12:
+1. [Import Bronze, Silver, and Gold as notebooks](https://docs.databricks.com/aws/en/notebooks/notebook-export-import) and select **Serverless** compute. Put [`fetch_yahoo.py`](fetch_yahoo.py) in the same workspace folder as a [Python workspace file](https://docs.databricks.com/aws/en/files/workspace-modules), not a notebook. If you opened this repo in a Databricks Git folder, the file is already there.
+2. In Bronze's [Environment pane](https://docs.databricks.com/aws/en/compute/serverless/dependencies), add `yfinance==1.9.0` under **Dependencies** and click **Apply**. Silver and Gold don't need this dependency.
+3. Run the first Python cell in each notebook to show its widgets. Use the same `catalog`, `schema`, and `prefix` throughout. The defaults are the active catalog and schema and the prefix `stock_lab`. Choose a Unity Catalog schema where you can create tables, and use a unique prefix if you share the schema.
+4. Run the notebooks in order:
+
+| Notebook | What to do | Managed Delta tables |
+| --- | --- | --- |
+| [Bronze](01_bronze.py) | Leave `source_mode` at `yahoo_live` and run all cells. Copy the printed batch ID. | `<prefix>_bronze` |
+| [Silver](02_silver.py) | Paste that ID into `batch_id` and run all cells to validate the bars, quarantine rejects, and merge valid rows. | `<prefix>_silver`, `<prefix>_quarantine` |
+| [Gold](03_gold.py) | Run all cells to rebuild the monthly summary from Silver. | `<prefix>_gold_monthly` |
+
+Bronze defaults to AAPL, MSFT, and NVDA over the last 90 calendar days, excluding the current New York date. Edit `symbols` to change the comma-separated ticker list. For a fixed range, set `start` to `2025-01-27` and `end` to `2025-02-08` (exclusive). The downloader uses `Close` without yfinance's automatic OHLC adjustment.
+
+To replay a snapshot, rerun Silver with the same `batch_id`, then rerun Gold. You don't need another Yahoo request. Silver keeps one row per source, ticker, interval, and date. Replaying an older batch can restore older values for overlapping keys. Silver reports tickers with no accepted bars but does not check market-calendar coverage. By default, it also quarantines a test row with negative volume and shows that Delta rejects a direct invalid write. Set `inject_bad_bar` to `no` to skip both demos.
+
+Gold reports observed session count, price range, total volume, and the percentage change from the first to the last available close in each month. A month can be partial, and the price change excludes dividends.
+
+## Load a saved Yahoo snapshot
+
+To capture a Yahoo snapshot outside Databricks, run the commands below on your computer. [Upload `yahoo_bars.jsonl` to a Unity Catalog volume](https://docs.databricks.com/aws/en/volumes/volume-files), set `source_mode` to `yahoo_export`, and set `input_path` to `/Volumes/<catalog>/<schema>/<volume>/yahoo_bars.jsonl`. Run Bronze and copy its batch ID to Silver. Bronze won't switch to a saved export automatically if a live request fails.
 
 ```bash
 python3.12 -m venv .venv
@@ -13,30 +32,12 @@ python -m pip install yfinance==1.9.0
 python fetch_yahoo.py --out yahoo_bars.jsonl
 ```
 
-The default request covers AAPL, MSFT, and NVDA over the last 90 calendar days and excludes the current New York session. For a smaller, repeatable request, pass `--start 2025-01-27 --end 2025-02-08` (end is exclusive). The exporter writes one JSONL record per ticker with the requested dates and daily bars. It uses `Close` without yfinance's automatic OHLC adjustment.
+Check the [yfinance usage notice](https://pypi.org/project/yfinance/) and Yahoo's terms before sharing an export.
 
-Yahoo can still throttle requests. Download once before class and replay the saved batch. Check the [yfinance usage notice](https://pypi.org/project/yfinance/) and Yahoo's terms before sharing an export.
-
-## 2. Import and run the notebooks
-
-[Import each `.py` file as a notebook](https://docs.databricks.com/aws/en/notebooks/notebook-export-import) and select serverless compute. In each notebook, run the first Python cell to create the widgets. Use the same Unity Catalog `catalog`, `schema`, and `prefix` in all three notebooks. Choose a schema where you can create tables, and give each student a different prefix if they share a schema.
-
-| Run order | Notebook | What to do | Tables written |
-| --- | --- | --- | --- |
-| 1 | [Bronze](01_bronze.py) | For real data, [upload `yahoo_bars.jsonl` to a Unity Catalog volume](https://docs.databricks.com/aws/en/volumes/volume-files) and set `input_path` to `/Volumes/<catalog>/<schema>/<volume>/yahoo_bars.jsonl`. Leave it blank for the synthetic fixture. Run all cells and copy the printed batch ID. | `<prefix>_bronze` |
-| 2 | [Silver](02_silver.py) | Set `batch_id` to the value printed by Bronze (`synthetic-v1` for the fixture). Run all cells to validate the bars, quarantine rejects, and merge valid rows. | `<prefix>_silver`, `<prefix>_quarantine` |
-| 3 | [Gold](03_gold.py) | Run all cells after Silver. Gold rebuilds the monthly summary from all current Silver rows, without a batch ID. | `<prefix>_gold_monthly` |
-
-With a fresh prefix and the synthetic fixture, expect **12 daily Silver rows**, **one quarantined negative-volume test row**, and **six monthly Gold rows** (two months for each of three tickers). Silver also attempts a direct invalid insert to show that Delta's `CHECK` rejects it. Set `inject_bad_bar` to `no` to skip both demos.
-
-To replay, rerun Silver with the same `batch_id`, then rerun Gold. You don't need to rerun Bronze or re-upload the data. Replaying the same batch keeps the Silver key count stable; replaying an older batch can restore older values for overlapping keys. The key includes `source`, so Yahoo and synthetic series stay separate. Silver reports tickers with no accepted bars but does not check market-calendar coverage.
-
-Gold reports observed session count, price range, total volume, and the percentage change from the first to the last available close in each month. A month can be partial, and this price change excludes dividends.
-
-## 3. Compare file layouts (optional)
+## Compare file layouts (optional)
 
 In Silver, set `run_storage_lab` to `yes` and rerun the notebook. It drops and rebuilds `<prefix>_bench_plain` and `<prefix>_bench_month` using the selected batch's accepted bars. Use a dedicated lab prefix.
 
-Compare active file counts and bytes before and after `OPTIMIZE`, then inspect the physical plans for the same month filter on both layouts. The notebook checks that the layouts contain identical rows. The sample is large enough to demonstrate the mechanics, not to measure query speed. Automatic compaction can leave `OPTIMIZE` with nothing to merge. If your workspace does not allow `OPTIMIZE`, leave the exercise off.
+Compare active file counts and bytes before and after `OPTIMIZE`, then inspect the physical plans for the same month filter on both layouts. The notebook checks that the layouts contain identical rows. Automatic compaction can leave `OPTIMIZE` with nothing to merge. If your workspace does not allow `OPTIMIZE`, leave the exercise off.
 
 References: [Delta constraints](https://docs.databricks.com/aws/en/tables/constraints) and [`OPTIMIZE`](https://docs.databricks.com/aws/en/sql/language-manual/delta-optimize).

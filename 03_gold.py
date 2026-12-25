@@ -3,21 +3,24 @@
 # MAGIC # Gold: build a monthly stock summary
 # MAGIC Use the same catalog, schema, and prefix as Silver. This notebook rebuilds a managed
 # MAGIC Delta table from all current Silver rows, with one row per source, ticker, interval, and month.
-# MAGIC Yahoo and synthetic series stay separate.
 
 # COMMAND ----------
-import re
-
+active_catalog, active_schema = spark.sql("SELECT current_catalog(), current_schema()").first()
 for name, default in {
-    "catalog": spark.sql("SELECT current_catalog()").first()[0],
-    "schema": "default",
+    "catalog": active_catalog,
+    "schema": active_schema,
     "prefix": "stock_lab",
 }.items():
     dbutils.widgets.text(name, default)
 
+# COMMAND ----------
+import re
+
 catalog, schema, prefix = (dbutils.widgets.get(k).strip() for k in ("catalog", "schema", "prefix"))
 if not all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", x) for x in (catalog, schema, prefix)):
     raise ValueError("Use letters, digits, underscores, or hyphens for catalog, schema, and prefix.")
+if catalog.lower() in {"hive_metastore", "spark_catalog"}:
+    raise ValueError("Set the catalog widget to the Unity Catalog catalog used in Silver.")
 
 def table(suffix):
     return f"`{catalog}`.`{schema}`.`{prefix}_{suffix}`"
