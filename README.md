@@ -1,17 +1,17 @@
 # Yahoo Finance stock bars with Spark and Delta Lake
 
-## Run live on Databricks Free Edition
+## Run on Databricks Free Edition
 
-Bronze downloads daily bars from Yahoo Finance on serverless notebook compute. The live run needs no API key, data upload, volume, or custom networking. It does need `yfinance` and outbound access to Yahoo. [Free Edition limits outbound access](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations), and Yahoo can throttle requests.
+Bronze downloads daily bars from Yahoo Finance on Databricks serverless compute. It needs `yfinance` and outbound access to Yahoo. [Free Edition limits outbound access](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations), and Yahoo can throttle requests.
 
-1. [Import Bronze, Silver, and Gold as notebooks](https://docs.databricks.com/aws/en/notebooks/notebook-export-import) and select **Serverless** compute. Put [`fetch_yahoo.py`](fetch_yahoo.py) in the same workspace folder as a [Python workspace file](https://docs.databricks.com/aws/en/files/workspace-modules), not a notebook. If you opened this repo in a Databricks Git folder, the file is already there.
-2. In Bronze's [Environment pane](https://docs.databricks.com/aws/en/compute/serverless/dependencies), add `yfinance==1.9.0` under **Dependencies** and click **Apply**. Silver and Gold don't need this dependency.
+1. Open this repo in a Databricks Git folder. If you are setting up the files individually, [import Bronze, Silver, and Gold as notebooks](https://docs.databricks.com/aws/en/notebooks/notebook-export-import) and keep [`fetch_yahoo.py`](fetch_yahoo.py) in the same folder as a [Python workspace file](https://docs.databricks.com/aws/en/files/workspace-modules).
+2. Select **Serverless** compute. In Bronze's [Environment pane](https://docs.databricks.com/aws/en/compute/serverless/dependencies), add `yfinance==1.9.0` under **Dependencies** and click **Apply**. Silver and Gold don't need this dependency.
 3. Run the first Python cell in each notebook to show its widgets. Use the same `catalog`, `schema`, and `prefix` throughout. The defaults are the active catalog and schema and the prefix `stock_lab`. Choose a Unity Catalog schema where you can create tables, and use a unique prefix if you share the schema.
 4. Run the notebooks in order:
 
 | Notebook | What to do | Managed Delta tables |
 | --- | --- | --- |
-| [Bronze](01_bronze.py) | Leave `source_mode` at `yahoo_live` and run all cells. Copy the printed batch ID. | `<prefix>_bronze` |
+| [Bronze](01_bronze.py) | Run all cells to fetch Yahoo Finance data. Copy the printed batch ID. | `<prefix>_bronze` |
 | [Silver](02_silver.py) | Paste that ID into `batch_id` and run all cells to validate the bars, quarantine rejects, and merge valid rows. | `<prefix>_silver`, `<prefix>_quarantine` |
 | [Gold](03_gold.py) | Run all cells to rebuild the monthly summary from Silver. | `<prefix>_gold_monthly` |
 
@@ -21,18 +21,7 @@ To replay a snapshot, rerun Silver with the same `batch_id`, then rerun Gold. Yo
 
 Gold reports observed session count, price range, total volume, and the percentage change from the first to the last available close in each month. A month can be partial, and the price change excludes dividends.
 
-## Load a saved Yahoo snapshot
-
-To capture a Yahoo snapshot outside Databricks, run the commands below on your computer. [Upload `yahoo_bars.jsonl` to a Unity Catalog volume](https://docs.databricks.com/aws/en/volumes/volume-files), set `source_mode` to `yahoo_export`, and set `input_path` to `/Volumes/<catalog>/<schema>/<volume>/yahoo_bars.jsonl`. Run Bronze and copy its batch ID to Silver. Bronze won't switch to a saved export automatically if a live request fails.
-
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install yfinance==1.9.0
-python fetch_yahoo.py --out yahoo_bars.jsonl
-```
-
-Check the [yfinance usage notice](https://pypi.org/project/yfinance/) and Yahoo's terms before sharing an export.
+Check the [yfinance usage notice](https://pypi.org/project/yfinance/) and Yahoo's terms before sharing the data.
 
 ## Compare file layouts (optional)
 

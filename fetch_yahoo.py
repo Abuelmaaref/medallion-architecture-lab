@@ -1,13 +1,9 @@
-"""Export daily Yahoo Finance snapshots as JSON Lines for the Databricks lab."""
+"""Fetch daily Yahoo Finance snapshots for the Bronze notebook."""
 
-import argparse
 import hashlib
 import json
 import math
-import os
-from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
-import tempfile
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 MARKET_TZ = ZoneInfo("America/New_York")
@@ -48,46 +44,3 @@ def fetch_pages(client, symbols, start, end):
              fetched_at=fetched_at, payload=json.dumps(records, allow_nan=False))
         for symbol, records in pages
     ]
-
-
-def write_pages(path, pages):
-    path = Path(path)
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                         delete=False) as out:
-            tmp_path = Path(out.name)
-            for page in pages:
-                out.write(json.dumps(page, allow_nan=False) + "\n")
-        os.replace(tmp_path, path)
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-
-
-def main():
-    today = datetime.now(MARKET_TZ).date()
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--start", type=date.fromisoformat)
-    parser.add_argument("--end", type=date.fromisoformat, default=today, help="Exclusive date (YYYY-MM-DD)")
-    parser.add_argument("--symbols", nargs="+", default=["AAPL", "MSFT", "NVDA"])
-    parser.add_argument("--out", default="yahoo_bars.jsonl")
-    args = parser.parse_args()
-    start = args.start or args.end - timedelta(days=90)
-    if not start < args.end <= today:
-        parser.error("Require start < end <= today's New York date.")
-    symbols = sorted({symbol.strip().upper() for symbol in args.symbols if symbol.strip()})
-    if not symbols:
-        parser.error("Provide at least one ticker.")
-    import yfinance as yf
-
-    try:
-        pages = fetch_pages(yf, symbols, start, args.end)
-        write_pages(args.out, pages)
-    except Exception as exc:
-        parser.exit(1, f"Export failed ({type(exc).__name__}): {exc}\n")
-    print(f"Wrote {len(pages)} ticker snapshots to {args.out}; batch_id={pages[0]['batch_id']}")
-
-
-if __name__ == "__main__":
-    main()

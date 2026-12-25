@@ -2,7 +2,7 @@
 # MAGIC %md
 # MAGIC # Silver: validate daily bars
 # MAGIC Use the same catalog, schema, and prefix as Bronze. Set `batch_id` to the value printed by Bronze.
-# MAGIC Rerun Silver with the same ID to replay the snapshot without reading the upload or calling Yahoo.
+# MAGIC Rerun Silver with the same ID to replay the snapshot from the Bronze Delta table without calling Yahoo.
 
 # COMMAND ----------
 active_catalog, active_schema = spark.sql("SELECT current_catalog(), current_schema()").first()
