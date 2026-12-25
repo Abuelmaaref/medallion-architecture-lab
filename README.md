@@ -20,6 +20,8 @@ For example, a daily bar that passes validation contributes to the monthly summa
 
 ## Run on Databricks Free Edition
 
+New to Databricks? [Sign up for Databricks Free Edition](https://signup.databricks.com/?provider=DB_FREE_TIER&utm_source=github&utm_medium=video&utm_campaign=DataExpert) to run this lab in your own workspace.
+
 Bronze downloads daily bars from Yahoo Finance on Databricks serverless compute. It needs `yfinance` and outbound access to Yahoo. [Free Edition limits outbound access](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations), and Yahoo can throttle requests.
 
 1. Open this repo in a Databricks Git folder. If you are setting up the files individually, [import Bronze, Silver, and Gold as notebooks](https://docs.databricks.com/aws/en/notebooks/notebook-export-import) and keep [`fetch_yahoo.py`](fetch_yahoo.py) in the same folder as a [Python workspace file](https://docs.databricks.com/aws/en/files/workspace-modules).
