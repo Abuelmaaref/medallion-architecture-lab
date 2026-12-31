@@ -35,7 +35,7 @@ Bronze downloads daily bars from Yahoo Finance on Databricks serverless compute.
 | [Silver](02_silver.py) | Paste that ID into `batch_id` and run all cells to validate the bars, quarantine rejects, and merge valid rows. | `<prefix>_silver`, `<prefix>_quarantine` |
 | [Gold](03_gold.py) | Run all cells to rebuild the monthly summary from Silver. | `<prefix>_gold_monthly` |
 
-Bronze defaults to AAPL, MSFT, and NVDA over the last 90 calendar days, excluding the current New York date. Edit `symbols` to change the comma-separated ticker list. For a fixed range, set `start` to `2025-01-27` and `end` to `2025-02-08` (exclusive). The downloader uses `Close` without yfinance's automatic OHLC adjustment.
+Bronze defaults to AAPL, MSFT, and NVDA over the last 90 calendar days, excluding the current New York date. Edit `symbols` to change the comma-separated ticker list. Bronze skips a ticker it can't download, logs a warning with the reason, and saves the rest. The run fails only if no ticker can be downloaded. For a fixed range, set `start` to `2025-01-27` and `end` to `2025-02-08` (exclusive). The downloader uses `Close` without yfinance's automatic OHLC adjustment.
 
 To replay a snapshot, rerun Silver with the same `batch_id`, then rerun Gold. You don't need another Yahoo request. Silver keeps one row per source, ticker, interval, and date. Replaying an older batch can restore older values for overlapping keys. Silver reports tickers with no accepted bars but does not check market-calendar coverage. By default, it also quarantines a test row with negative volume and shows that Delta rejects a direct invalid write. Set `inject_bad_bar` to `no` to skip both demos.
 
